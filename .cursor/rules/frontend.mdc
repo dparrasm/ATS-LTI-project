@@ -1,0 +1,162 @@
+---
+description: Frontend rules and conventions for ATS LTI (React / Next.js)
+globs: "**/frontend/**/*,**/src/**/*.tsx,**/src/**/*.ts,**/app/**/*,**/components/**/*,**/pages/**/*"
+alwaysApply: false
+---
+
+# Frontend — ATS LTI
+
+Rules and conventions for the frontend of the ATS (Applicant Tracking System) LTI project.  
+**Stack:** React with Next.js (App Router recommended). TypeScript required.
+
+---
+
+## Folder structure
+
+Use a clear, scalable structure:
+
+```
+frontend/   (or src/)
+├── app/                    # Next.js App Router
+│   ├── layout.tsx          # Root layout
+│   ├── page.tsx            # Home
+│   ├── (auth)/             # Route groups
+│   │   ├── login/
+│   │   └── register/
+│   ├── dashboard/
+│   ├── candidates/
+│   │   ├── page.tsx
+│   │   ├── [id]/page.tsx
+│   │   └── new/page.tsx
+│   └── api/                # Route handlers only when needed
+├── components/
+│   ├── ui/                 # Reusable primitives (Button, Input, Card)
+│   ├── layout/             # Header, Sidebar, Footer
+│   └── features/           # Domain components (CandidateCard, JobForm)
+├── lib/                    # Utilities, API client, config
+│   ├── api.ts              # HTTP client to backend
+│   ├── utils.ts
+│   └── constants.ts
+├── hooks/                  # Custom hooks
+├── types/                  # Shared types and interfaces
+├── styles/                 # Global CSS, variables, themes
+└── public/
+```
+
+- **Do not** put heavy business logic inside page components; extract to hooks or services in `lib/`.
+
+---
+
+## Code conventions
+
+### Components
+
+- **Functional components** only. No class components.
+- **One component per file**. File name in PascalCase (e.g. `CandidateCard.tsx`).
+- Default export for pages and screens; named export for reusable components when there are multiple in the same module.
+- Props typed with `interface` in the same file or in `types/`.
+
+```tsx
+// ✅ GOOD
+interface CandidateCardProps {
+  candidate: Candidate;
+  onSelect?: (id: string) => void;
+}
+export function CandidateCard({ candidate, onSelect }: CandidateCardProps) {
+  // ...
+}
+```
+
+- Components should be **at most one screen of logic**; if they grow, extract subcomponents or hooks.
+
+### Hooks
+
+- Custom hooks must start with `use` (e.g. `useCandidates`, `useAuth`).
+- Encapsulate fetching, list state and form state in hooks; pages only orchestrate.
+
+```tsx
+// Example: hooks/useCandidates.ts
+export function useCandidates() {
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  // fetch, refetch, etc.
+  return { candidates, loading, error, refetch };
+}
+```
+
+- Respect the rules of hooks (no calls inside conditionals, same order every time).
+
+### State
+
+- **Local state:** `useState` for UI (modals, inputs, tabs).
+- **Server state:** prefer data from the backend via fetch/SWR/React Query in hooks; do not duplicate in global state unless needed.
+- **Global state:** only when multiple routes or deep trees need it (Context or minimal store). Avoid over-engineering.
+
+### Styles
+
+- Pick one approach: CSS Modules, Tailwind or styled-components. Do not mix multiple systems in the same component.
+- Design variables (colors, spacing, typography) in a single place (e.g. `styles/globals.css` or theme).
+- Accessible components: contrast, visible focus, labels on forms.
+
+---
+
+## Pages and routes (Next.js App Router)
+
+- **Layouts:** use `layout.tsx` for the common shell (header, sidebar). Avoid repeating the same shell on every page.
+- **Loading and error:** provide `loading.tsx` and `error.tsx` where it improves UX (lists, detail views).
+- **Metadata:** export `metadata` or `generateMetadata` on pages that need SEO or correct tab title.
+- **Server vs Client:** default to Server Components; add `"use client"` only when using state, effects or browser events.
+- Dynamic routes: `[id]/page.tsx`; validate and parse `params` before use (Next 15+ may use async `params`).
+
+---
+
+## Backend communication
+
+- **Single API client** in `lib/api.ts` (or per domain: `lib/api/candidates.ts`). Base URL from environment variable (e.g. `NEXT_PUBLIC_API_URL`).
+- Use `fetch` or an axios-like client; type responses with interfaces in `types/`.
+- Error handling: not just `console.error`; show a message to the user (toast, banner or error state in the UI).
+- Do not put secrets in the frontend; only public keys when needed (e.g. maps, analytics).
+
+---
+
+## Forms
+
+- Client-side validation for UX (required fields, email format, etc.). The backend remains the source of truth.
+- Disable submit while sending to avoid double submission.
+- Clear feedback: loading on button or form, success or error message.
+
+---
+
+## Lists and tables (candidates, jobs, etc.)
+
+- Long lists: consider pagination or virtualization; do not load thousands of items at once.
+- Sort and filters: reflect in the URL when useful (query params) so they can be shared and refreshed.
+- Empty states: explicit design for "no candidates" / "no results".
+
+---
+
+## Naming
+
+- **Components and hooks:** PascalCase.
+- **Component files:** PascalCase for components (`CandidateList.tsx`); camelCase for hooks/utils (`useCandidates.ts`, `formatDate.ts`).
+- **Constants:** UPPER_SNAKE_CASE.
+- **Types/Interfaces:** PascalCase; optional `Props` suffix for component props.
+
+---
+
+## Testing (when added)
+
+- Critical components and hooks with tests (React Testing Library).
+- Integration tests for key flows (e.g. list candidates, submit form) if using E2E.
+
+---
+
+## Quick checklist
+
+- [ ] Functional, typed components.
+- [ ] Routes and layouts consistent with App Router.
+- [ ] Centralized, typed API calls.
+- [ ] Errors and loading handled in the UI.
+- [ ] No heavy business logic in page components; use hooks/lib.
+- [ ] Consistent styles and accessibility.

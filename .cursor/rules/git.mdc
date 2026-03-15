@@ -1,0 +1,74 @@
+---
+description: Git workflow and strategy for ATS LTI project
+globs: ".git/**/*,.gitignore,**/.git*"
+alwaysApply: false
+---
+
+# Git — ATS LTI
+
+Rules and conventions for version control and collaboration on the ATS LTI project.  
+Repository: [dparrasm/ATS-LTI-project](https://github.com/dparrasm/ATS-LTI-project).
+
+---
+
+## Branching strategy
+
+- **`main`** (or `master`): production-ready code. Protected; no direct pushes. All changes arrive via merge from feature branches.
+- **Feature branches:** one branch per feature or task, branched from `main`. Name pattern: `feature/<short-description>` or `fix/<short-description>` (e.g. `feature/candidates-list`, `fix/login-validation`).
+- **No long-lived development branch** unless the team explicitly introduces one (e.g. `develop`). Prefer short-lived feature branches that merge into `main`.
+
+---
+
+## Commits
+
+- **Atomic commits:** one logical change per commit (one fix, one small feature, one refactor). Avoid "fix everything" or "WIP" dumps.
+- **Message format:** clear, imperative, concise. Optionally use a prefix:
+  - `feat: add candidates list endpoint`
+  - `fix: validate email on login`
+  - `chore: update dependencies`
+  - `docs: update README`
+- **Message language:** English preferred for consistency in history and tooling.
+- **Do not commit:** build artifacts, `node_modules/`, `.env`, IDE-only config that is not shared (or use `.gitignore`). Never commit secrets or API keys.
+
+---
+
+## Workflow (feature / fix)
+
+1. Ensure `main` is up to date: `git pull origin main` (or fetch + merge).
+2. Create branch: `git checkout -b feature/<name>` (or `fix/<name>`).
+3. Implement and commit following the commit rules above.
+4. Push branch: `git push -u origin feature/<name>`.
+5. Open a **Pull Request** (PR) targeting `main` on GitHub.
+6. After review (if applicable) and CI (if configured), merge the PR. Prefer "Squash and merge" or "Merge commit" per team preference; avoid merging with a long list of noisy commits if squashing keeps history cleaner.
+7. Delete the feature branch after merge (locally and on remote) to avoid clutter.
+
+---
+
+## Pull requests
+
+- **One PR per feature/fix** when possible. Keep PRs reviewable (not thousands of lines).
+- **Description:** briefly state what and why; link issue if applicable. Mention breaking changes or migration steps if any.
+- **Before merging:** ensure the branch is up to date with `main` (rebase or merge `main` into the branch as agreed by the team).
+
+---
+
+## .gitignore
+
+- Ignore at least: `node_modules/`, `.env`, `.env.local`, build/output dirs (e.g. `dist/`, `build/`, `.next/`), OS files (e.g. `.DS_Store`), IDE project-only files if not shared. Add any project-specific patterns (logs, coverage, etc.).
+- Do not ignore: source code, config templates (e.g. `.env.example`), project config that the whole team needs (e.g. `tsconfig.json`, `package.json`), and the `.cursor/` rules/commands that define project conventions.
+
+---
+
+## Tags and releases (optional)
+
+- Use tags for versions when you start releasing (e.g. `v1.0.0`). Prefer semantic versioning for the app or API.
+- Do not push tags by default unless the workflow uses them; keep tag strategy consistent.
+
+---
+
+## Quick checklist
+
+- [ ] Work on feature/fix branches; do not push directly to `main`.
+- [ ] Atomic, clear commits; no secrets or generated artifacts committed.
+- [ ] PRs target `main`; branch deleted after merge when appropriate.
+- [ ] `.gitignore` is up to date; `.cursor/` rules and commands are versioned.

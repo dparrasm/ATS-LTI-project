@@ -1,0 +1,197 @@
+---
+description: Backend rules and conventions for ATS LTI (Node.js / Express or NestJS)
+globs: "**/backend/**/*,**/server/**/*,**/api/**/*.ts,**/src/**/*.ts"
+alwaysApply: false
+---
+
+# Backend — ATS LTI
+
+Rules and conventions for the API of the ATS (Applicant Tracking System) LTI project.  
+**Stack:** Node.js with Express or NestJS. TypeScript required. PostgreSQL database.
+
+---
+
+## Folder structure
+
+### Express option
+
+```
+backend/
+├── src/
+│   ├── index.ts            # Entry: app, server, DB connection
+│   ├── app.ts              # Express app, global middlewares
+│   ├── config/             # Configuration (env, db)
+│   │   ├── env.ts
+│   │   └── database.ts
+│   ├── routes/             # Routes per resource
+│   │   ├── index.ts        # Mount all routes
+│   │   ├── candidates.ts
+│   │   ├── jobs.ts
+│   │   └── applications.ts
+│   ├── controllers/        # Logic per endpoint
+│   │   ├── candidatesController.ts
+│   │   └── ...
+│   ├── services/           # Business logic and data access
+│   │   ├── candidatesService.ts
+│   │   └── ...
+│   ├── middleware/        # Auth, errors, validation, logging
+│   │   ├── errorHandler.ts
+│   │   ├── auth.ts
+│   │   └── validateRequest.ts
+│   ├── db/                 # Queries, repositories or direct access
+│   │   ├── connection.ts
+│   │   └── queries/
+│   └── types/              # DTOs, interfaces, shared types
+├── package.json
+└── tsconfig.json
+```
+
+### NestJS option
+
+```
+backend/
+├── src/
+│   ├── main.ts
+│   ├── app.module.ts
+│   ├── config/
+│   ├── modules/
+│   │   ├── candidates/
+│   │   │   ├── candidates.module.ts
+│   │   │   ├── candidates.controller.ts
+│   │   │   ├── candidates.service.ts
+│   │   │   ├── dto/
+│   │   │   └── entities/ (if ORM)
+│   │   ├── jobs/
+│   │   └── applications/
+│   ├── common/             # Guards, pipes, filters, decorators
+│   └── database/
+├── package.json
+└── tsconfig.json
+```
+
+- **Routes** only route; **controllers** orchestrate request/response; **services** hold business logic and DB calls. Do not put SQL or complex logic in controllers.
+
+---
+
+## REST API conventions
+
+- **Verbs:** GET (read), POST (create), PUT/PATCH (update), DELETE (delete).
+- **URLs:** plural nouns, kebab-case if needed (e.g. `/candidates`, `/job-applications`).
+- **HTTP status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 500 Internal Server Error. Use them consistently.
+- **Responses:** JSON. Consistent structure, e.g.:
+  - List: `{ "data": [...], "total"?: number }` or similar.
+  - Item: `{ "data": { ... } }`.
+  - Error: `{ "error": { "message": string, "code"?: string } }`.
+- **IDs:** UUID or numeric; expose in URL or body depending on method (GET by path, POST/PATCH in body when applicable).
+
+---
+
+## Controllers
+
+- One controller per resource (candidates, jobs, applications).
+- Responsibilities: read body/params/query, call service, return response and HTTP status. No business logic or SQL.
+- Type request and response (interfaces or DTOs). Validate input before use (middleware or pipe).
+
+```ts
+// Express example
+export async function getCandidates(req: Request, res: Response) {
+  const { page, limit, status } = req.query;
+  const result = await candidatesService.findAll({ page, limit, status });
+  res.json({ data: result.items, total: result.total });
+}
+```
+
+- Errors: do not swallow exceptions; let the central error middleware turn them into HTTP responses.
+
+---
+
+## Services
+
+- Hold business logic and calls to the data layer (repositories or queries).
+- One service per domain (CandidatesService, JobsService). Injectable in NestJS; in Express they can be instances or modules.
+- Return typed data; throw meaningful errors (e.g. `NotFoundError`, `ValidationError`) so the middleware can map them to HTTP.
+- Do not access `req`/`res`; receive only primitives or plain objects.
+
+---
+
+## Validation
+
+- Validate everything from the client (body, query, params). Use a library (e.g. Zod, Joi, class-validator in NestJS).
+- Return 400 with clear messages when validation fails (list of fields and errors if applicable).
+- Do not rely on TypeScript types at runtime; validation is at runtime.
+
+---
+
+## Authentication and authorization
+
+- Public vs protected routes defined explicitly (middleware or guards).
+- Tokens (JWT or other) in header (e.g. `Authorization: Bearer <token>`). Validate in middleware/guard and attach user (or role) to the request.
+- Do not put secrets in code; use environment variables for secret key, DB URL, etc.
+
+---
+
+## Database
+
+- Centralized connection (pool in PostgreSQL). Close or release on graceful shutdown.
+- Always use parameterized queries; never concatenate user input into SQL (injection risk).
+- Use transactions when an operation involves multiple writes that must be atomic.
+- See also `.cursor/rules/database.mdc` for schema, migrations and table conventions.
+
+---
+
+## Error handling
+
+- Global error middleware (Express: `app.use(errorHandler)` at the end of middlewares and routes).
+- Catch exceptions and return JSON with appropriate HTTP status and controlled message; do not expose stack or internal details in production.
+- Log errors on the server (with level and context) for debugging.
+
+---
+
+## Logging
+
+- Use a structured logger (e.g. pino, winston). Do not rely only on `console.log` in production.
+- Levels: error, warn, info, debug. In production default to info or warn.
+
+---
+
+## Configuration and environment variables
+
+- All sensitive or environment-specific config in environment variables (port, `DATABASE_URL`, `JWT_SECRET`, etc.).
+- Load with `dotenv` or equivalent; validate at startup that required variables exist and fail fast if missing.
+- Do not commit `.env`; have `.env.example` with keys and no values.
+
+---
+
+## Security
+
+- CORS configured explicitly (allowed origins, not `*` in production when using credentials).
+- Rate limiting on public endpoints (login, register, open APIs).
+- Sanitize input if reflected in HTML or used in commands.
+- Security headers (e.g. Helmet in Express) as needed.
+
+---
+
+## Naming
+
+- **Files:** camelCase for services/controllers (`candidatesService.ts`); kebab-case acceptable for routes (`job-applications.ts`).
+- **Classes/functions:** PascalCase for classes, camelCase for functions.
+- **Types/DTOs:** PascalCase. Suffixes like `Dto`, `Request`, `Response` when helpful.
+
+---
+
+## Testing (when added)
+
+- Unit tests for services (business logic); mock DB access.
+- Integration tests for routes (HTTP request → response); test DB or mocks.
+- Do not leave critical endpoints without at least one integration test.
+
+---
+
+## Quick checklist
+
+- [ ] Routes → controllers → services → DB; clear responsibilities.
+- [ ] Input validation on all endpoints that receive data.
+- [ ] Consistent responses and HTTP status codes.
+- [ ] Errors handled by central middleware.
+- [ ] Configuration via environment variables; no secrets in code.
+- [ ] Parameterized queries; CORS and basic security applied.

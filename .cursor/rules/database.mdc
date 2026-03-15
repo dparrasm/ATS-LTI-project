@@ -1,0 +1,154 @@
+---
+description: Database rules and conventions for ATS LTI (PostgreSQL)
+globs: "**/migrations/**/*,**/*.sql,**/db/**/*,**/database/**/*,**/schema/**/*"
+alwaysApply: false
+---
+
+# Database — ATS LTI
+
+Rules and conventions for the data model and use of PostgreSQL in the ATS (Applicant Tracking System) LTI project.
+
+---
+
+## Engine and access
+
+- **PostgreSQL** as the only relational database for the project.
+- Access from the backend via client (pg, node-pg) or ORM (Prisma, TypeORM, etc.). If using raw SQL, always parameterized.
+- One connection/pool per application; reuse across all services. Close the pool on application shutdown.
+
+---
+
+## Folder structure (recommended)
+
+```
+backend/
+├── src/
+│   └── db/
+│       ├── connection.ts    # Pool / client
+│       ├── migrations/      # Versioned DDL scripts
+│       │   ├── 001_initial_schema.sql
+│       │   ├── 002_add_candidate_status.sql
+│       │   └── ...
+│       └── queries/         # Queries per domain (optional)
+│           ├── candidates.ts
+│           └── jobs.ts
+```
+
+- **Migrations:** numbered or timestamped; runnable in order. Do not modify already-applied migrations; add new ones for changes.
+- If using a tool (Prisma migrate, Knex, etc.), follow its naming and location conventions.
+
+---
+
+## Naming conventions
+
+- **Tables:** plural, snake_case (e.g. `candidates`, `job_applications`, `job_offers`).
+- **Columns:** snake_case (e.g. `created_at`, `first_name`, `job_offer_id`).
+- **Primary keys:** preferably `id` (UUID or bigint serial). Composite keys in junction tables when it makes sense.
+- **Foreign keys:** referenced table name + `_id` (e.g. `candidate_id`, `job_offer_id`).
+- **Indexes:** descriptive name, e.g. `idx_<table>_<columns>` (e.g. `idx_candidates_email`, `idx_job_applications_candidate_id`).
+- **Constraints:** explicit names for UNIQUE, CHECK, FK (e.g. `fk_applications_candidate`, `uq_candidates_email`).
+
+---
+
+## ATS domain schema (reference)
+
+Minimal model consistent with an ATS (candidates, job offers, applications). Adjust to actual requirements.
+
+### Table `candidates`
+
+- `id` (UUID or bigserial) PK.
+- `first_name`, `last_name` (varchar, not null).
+- `email` (varchar, unique, not null).
+- `phone` (varchar, nullable).
+- `resume_url` or `cv_path` (varchar, nullable) if storing files.
+- `status` (varchar or enum: draft, active, archived).
+- `created_at`, `updated_at` (timestamptz, default now()).
+- Indexes: `email` (unique), `status` if filtering often by status.
+
+### Table `job_offers` (or `jobs`)
+
+- `id` (UUID or bigserial) PK.
+- `title` (varchar, not null).
+- `description` (text, nullable).
+- `department` (varchar, nullable).
+- `status` (open, closed, draft).
+- `published_at` (timestamptz, nullable).
+- `created_at`, `updated_at` (timestamptz).
+- Indexes: `status`, `published_at` if listing published offers.
+
+### Table `job_applications`
+
+- `id` (UUID or bigserial) PK.
+- `candidate_id` FK → candidates(id). ON DELETE CASCADE or RESTRICT per business rule.
+- `job_offer_id` FK → job_offers(id).
+- `status` (submitted, reviewing, shortlisted, rejected, hired).
+- `applied_at` (timestamptz, default now()).
+- `notes` (text, nullable) for recruiter use.
+- `created_at`, `updated_at`.
+- UNIQUE (candidate_id, job_offer_id) to prevent duplicate applications.
+- Indexes: candidate_id, job_offer_id, status.
+
+### Other possible tables
+
+- `users` / `recruiters`: for login and assignment (if applicable).
+- `interviews` or `application_events`: if modelling stages or events per application.
+- `documents` or `attachments`: if storing CVs/files with reference to candidate or application.
+
+---
+
+## Recommended data types
+
+- **Identifiers:** UUID (gen_random_uuid()) or BIGSERIAL depending on preference. UUID better if generated in backend or multiple sources.
+- **Short text:** VARCHAR(n) with a reasonable limit (e.g. 255 for email, 100 for name).
+- **Long text:** TEXT.
+- **Dates/times:** TIMESTAMPTZ (with timezone). Avoid DATE without time when precision is needed.
+- **Booleans:** BOOLEAN.
+- **Money/percentages:** NUMERIC or DECIMAL; avoid float for money.
+- **Enums:** PostgreSQL ENUM or VARCHAR with CHECK constraint; keep consistent with backend.
+
+---
+
+## Migrations
+
+- Each migration should be idempotent where possible or clearly sequential (e.g. "add column" is safe; "drop column" is not reversible without another migration).
+- Include in the migration: create/alter tables, indexes, FKs and type changes. Comment non-obvious changes.
+- Optional rollback (script or down migration) if the tool supports it and the team uses it.
+- Do not leave broken migrations; test in a development environment before committing.
+
+---
+
+## Queries and performance
+
+- **Always parameterize:** use placeholders ($1, $2 in pg) or client methods that escape parameters. Never concatenate user input into SQL.
+- **SELECT:** request only needed columns when tables have many; avoid SELECT * in new code when there are many columns.
+- **JOINs:** use them instead of N+1 queries when listing data with relations (e.g. applications with candidate and offer).
+- **Pagination:** OFFSET/LIMIT or cursor-based depending on data size; cursor-based is more stable for large lists.
+- **Indexes:** create for columns used in WHERE, ORDER BY and JOINs; do not overuse (each index has a write cost).
+
+---
+
+## Transactions
+
+- Use transactions when a business operation involves multiple INSERT/UPDATE/DELETE that must be atomic (e.g. create application + update counter or status).
+- Keep transactions short; do not open a transaction for the "entire request" unless it is a very narrow flow.
+- Handle commit/rollback correctly; in Node, use try/catch and rollback on error.
+
+---
+
+## Security and good practices
+
+- The backend must never execute SQL built from user input without parameterization.
+- DB user with minimum required permissions (do not use superuser in the application).
+- Backups and recovery strategy defined outside code (scripts, cron, managed service).
+- Connection secrets (URL, user, password) only in environment variables; not in code or versioned migrations.
+
+---
+
+## Quick checklist
+
+- [ ] Tables and columns in snake_case; names consistent with the domain.
+- [ ] PKs and FKs defined; UNIQUE where appropriate (e.g. email, candidate–offer pair).
+- [ ] Indexes on columns used in filters and joins.
+- [ ] Versioned migrations that run in order.
+- [ ] All queries parameterized; no concatenation of user input.
+- [ ] Use of TIMESTAMPTZ and appropriate types for the domain.
